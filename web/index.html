@@ -283,8 +283,8 @@ audio { width: 100%; display: block; margin-top: 12px; }
   </section>
 
   <section class="step" id="tune" aria-labelledby="s2" hidden>
-    <h2 class="label" id="s2"><span class="n">2</span>Choose what to do</h2>
-    <div class="tabs" role="tablist" aria-label="Tool">
+    <h2 class="label" id="s2"><span class="n">2</span><span id="s2t">Choose what to do</span></h2>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Tool">
       <button class="tab" role="tab" id="tab-compress" aria-controls="panel-compress" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg><span>Compress video</span></button>
       <button class="tab" role="tab" id="tab-audio" aria-controls="panel-audio" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span>Extract audio</span></button>
       <button class="tab" role="tab" id="tab-split" aria-controls="panel-split" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg><span>Split for Shorts &amp; TikTok</span></button>
@@ -443,7 +443,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
     </div>
   </section>
 
-  <p class="foot">Runs in your browser: videos are never uploaded. Transcription downloads its speech model once. <span class="ver">Version 13 · 17 Nov 2026 · <a href="privacy.html">Privacy</a></span></p>
+  <p class="foot">Runs in your browser: videos are never uploaded. Transcription downloads its speech model once. <span class="ver">Version 14 · 15 Dec 2026 · <a href="privacy.html">Privacy</a></span></p>
 </main>
 
 <script src="vendor/mp4box.all.min.js"></script>
@@ -745,6 +745,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
   }
 
   function refreshEstimates() {
+    if (S.aud) { refreshTranscribe(); refreshAction(); return; }
     if (!S.meta) return;
     ['high', 'balanced', 'small'].forEach(function (p) {
       $('e-' + p).textContent = '≈ ' + fmtSize(Math.min(estimateBytes(p), S.file.size));
@@ -786,25 +787,29 @@ audio { width: 100%; display: block; margin-top: 12px; }
         : 'Each part: ' + verticalSize().w + '×' + verticalSize().h + ' MP4, ready to post.') +
         ' Shorts: up to 3 min · TikTok: up to 10 min.';
 
-      // transcribe
-      var tr = transcribeRange(), twi = $('t-lang').value === 'twi';
-      $('t-model').hidden = $('t-model-label').hidden = twi;
-      $('t-translate-row').hidden = !twi || !LOCAL_MODELS['twi-en'];
-      $('t-unavailable').hidden = !IN_CLAUDE && !(twi && !LOCAL_MODELS['twi-asr']);
-      if (IN_CLAUDE) $('t-unavailable').textContent = 'Transcription needs the full app: rhhas-knust.github.io/Video-Compressor';
-      else if (twi && !LOCAL_MODELS['twi-asr']) $('t-unavailable').textContent = 'Twi transcription is coming soon.';
-      if (!F.atrak) { $('t-est').textContent = 'This video has no audio track.'; $('t-hint').textContent = ''; }
-      else if (!tr) { $('t-est').textContent = 'Enter times like 1:30 or 1:05:00.'; $('t-hint').textContent = ''; }
-      else {
-        $('t-est').textContent = fmtTime(tr.to - tr.from) + ' of audio (' + stamp(tr.from) + '–' + stamp(tr.to) + ')';
-        $('t-hint').textContent = 'First use downloads the speech model once (' + (twi ? 'about ' + (LOCAL_MODELS['twi-en'] && $('t-translate').checked ? '160' : '80') : $('t-model').value === 'base' ? 'about 80' : 'about 40') +
-          ' MB). Older devices can take as long as the audio. You can stop anytime and keep what’s done.';
-      }
+      refreshTranscribe();
     }
     $('c-deint-row').hidden = !(S.fast && S.fast.interlaced);
     refreshMode();
     refreshAction();
   }
+  function refreshTranscribe() {
+    var tr = transcribeRange(), twi = $('t-lang').value === 'twi';
+    $('t-model').hidden = $('t-model-label').hidden = twi;
+    $('t-translate-row').hidden = !twi || !LOCAL_MODELS['twi-en'];
+    $('t-unavailable').hidden = !IN_CLAUDE && !(twi && !LOCAL_MODELS['twi-asr']);
+    if (IN_CLAUDE) $('t-unavailable').textContent = 'Transcription needs the full app: rhhas-knust.github.io/Video-Compressor';
+    else if (twi && !LOCAL_MODELS['twi-asr']) $('t-unavailable').textContent = 'Twi transcription is coming soon.';
+    if (!hasSpeechSource()) { $('t-est').textContent = S.aud ? 'Reading the audio…' : 'This video has no audio track.'; $('t-hint').textContent = ''; }
+    else if (!tr) { $('t-est').textContent = 'Enter times like 1:30 or 1:05:00.'; $('t-hint').textContent = ''; }
+    else {
+      $('t-est').textContent = fmtTime(tr.to - tr.from) + ' of audio (' + stamp(tr.from) + '–' + stamp(tr.to) + ')';
+      $('t-hint').textContent = 'First use downloads the speech model once (' + (twi ? 'about ' + (LOCAL_MODELS['twi-en'] && $('t-translate').checked ? '160' : '80') : $('t-model').value === 'base' ? 'about 80' : 'about 40') +
+        ' MB). Older devices can take as long as the audio. You can stop anytime and keep what’s done.';
+    }
+  }
+  // what transcription reads: the video's audio track, or an audio file
+  function hasSpeechSource() { return S.aud ? !!S.aud.duration : !!(S.fast && S.fast.atrak); }
   function refreshMode() {
     var chip = $('mode-chip'), txt = $('mode-text');
     if (S.fast) {
@@ -830,7 +835,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
       go.disabled = !!S.job || !S.fast;
     } else if (S.tool === 'transcribe') {
       go.textContent = 'Transcribe';
-      go.disabled = !!S.job || !S.fast || !S.fast.atrak || !transcribeRange() || IN_CLAUDE || ($('t-lang').value === 'twi' && !LOCAL_MODELS['twi-asr']);
+      go.disabled = !!S.job || !hasSpeechSource() || !transcribeRange() || IN_CLAUDE || ($('t-lang').value === 'twi' && !LOCAL_MODELS['twi-asr']);
     } else {
       go.textContent = 'Compress video';
       go.disabled = !!S.job;
@@ -970,6 +975,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
       $('i-fps').textContent = (Math.abs(m.fps - Math.round(m.fps)) < 0.05 ? Math.round(m.fps) : m.fps.toFixed(2)) + ' fps';
       var showFmt = !!(S.fast && S.encoders.auto && S.encoders.h264 && S.encoders.auto !== S.encoders.h264);
       $('fmt').hidden = $('fmt-label').hidden = !showFmt;
+      $('tabs').hidden = false; $('s2t').textContent = 'Choose what to do';
       $('tab-audio').disabled = $('tab-split').disabled = $('tab-transcribe').disabled = !S.fast;
       $('t-from').value = '0:00';
       $('t-to').value = S.fast ? stamp(S.fast.dur) : '';
@@ -1534,7 +1540,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
     return secs;
   }
   function transcribeRange() {
-    var dur = S.fast.dur, from = parseTime($('t-from').value), to = $('t-to').value.trim() ? parseTime($('t-to').value) : dur;
+    var dur = S.aud ? S.aud.duration : S.fast.dur, from = parseTime($('t-from').value), to = $('t-to').value.trim() ? parseTime($('t-to').value) : dur;
     if (isNaN(from) || isNaN(to) || from < 0 || to <= from) return null;
     return { from: Math.min(from, dur), to: Math.min(to, dur) };
   }
@@ -1549,7 +1555,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
     ['twi-asr', 'twi-en'].forEach(function (name) {
       fetch(new URL('models/' + name + '/config.json', location.href).href, { method: 'HEAD' })
         .then(function (r) { LOCAL_MODELS[name] = r.ok; }, function () { LOCAL_MODELS[name] = false; })
-        .then(function () { if (S.meta) refreshEstimates(); });
+        .then(function () { if (S.meta || S.aud) refreshEstimates(); });
     });
   }
   function localModelEnv(T, on) {
@@ -1574,29 +1580,51 @@ audio { width: 100%; display: block; margin-top: 12px; }
       Object.keys(files).forEach(function (k) { loaded += files[k].loaded; total += files[k].total; });
       onStatus('Downloading the speech model… ' + fmtSize(loaded) + ' of ' + fmtSize(total));
     }
-    var p = loadLibrary().then(function (T) {
+    function make(T, device) {
+      var opts = device === 'webgpu'
+        ? { device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, progress_callback: progress }
+        : { device: 'wasm', dtype: 'q8', progress_callback: progress };
       localModelEnv(T, local);
-      function make(device) {
-        var opts = device === 'webgpu'
-          ? { device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' }, progress_callback: progress }
-          : { device: 'wasm', dtype: 'q8', progress_callback: progress };
-        return T.pipeline('automatic-speech-recognition', id, opts);
-      }
-      // WebGPU is much faster where the browser has it; fall back to the CPU otherwise. The Twi model
-      // is exported for the CPU (int8) only.
-      var made = navigator.gpu && !local ? make('webgpu').catch(function () { return make('wasm'); }) : make('wasm');
-      return made.then(function (pipe) { localModelEnv(T, false); return pipe; }, function (e) { localModelEnv(T, false); throw e; });
+      return T.pipeline('automatic-speech-recognition', id, opts)
+        .then(function (pipe) { localModelEnv(T, false); return pipe; }, function (e) { localModelEnv(T, false); throw e; });
+    }
+    // WebGPU is much faster where it works; otherwise the CPU (wasm) is used. The Twi model is exported
+    // for the CPU (int8) only. Once WebGPU has failed, the library refuses every backend ("no available
+    // backend found"), so the CPU attempt uses a freshly loaded copy of it.
+    var p = (local ? Promise.resolve(false) : gpuUsable()).then(function (gpu) {
+      return loadLibrary().then(function (T) {
+        if (!gpu) return make(T, 'wasm');
+        return make(T, 'webgpu').catch(function (e) {
+          console.warn('WebGPU did not work here, using the CPU instead:', e);
+          rememberNoGpu();
+          return loadLibrary(true).then(function (T2) { return make(T2, 'wasm'); });
+        });
+      });
     });
     transcribers[id] = p;
     p.catch(function () { delete transcribers[id]; });
     return p;
   }
 
-  var libraryP = null;
-  function loadLibrary() {
-    if (!libraryP) { libraryP = import(TRANSFORMERS_URL); libraryP.catch(function () { libraryP = null; }); }
+  var libraryP = null, libraryCopy = 0;
+  function loadLibrary(fresh) {
+    if (fresh) { libraryP = null; libraryCopy++; translatorP = null; }
+    if (!libraryP) {
+      libraryP = import(TRANSFORMERS_URL + (libraryCopy ? '?copy=' + libraryCopy : ''));
+      libraryP.catch(function () { libraryP = null; });
+    }
     return libraryP;
   }
+  // Many browsers have WebGPU but no usable graphics adapter (blocked drivers, some Chromebooks and PCs).
+  var NO_GPU_KEY = 'clipshrink-no-webgpu';
+  function gpuUsable() {
+    try { if (localStorage.getItem(NO_GPU_KEY)) return Promise.resolve(false); } catch (e) {}
+    if (!navigator.gpu || !navigator.gpu.requestAdapter) return Promise.resolve(false);
+    var timeout = new Promise(function (r) { setTimeout(function () { r(null); }, 3000); });
+    return Promise.race([navigator.gpu.requestAdapter().catch(function () { return null; }), timeout])
+      .then(function (a) { return !!a; });
+  }
+  function rememberNoGpu() { try { localStorage.setItem(NO_GPU_KEY, '1'); } catch (e) {} }
 
   // The trained notes model (see training/), if one has been added to models/notes-model/.
   // Resolves to null when there is none, so the rules are used instead.
@@ -1675,6 +1703,21 @@ audio { width: 100%; display: block; margin-top: 12px; }
   }
 
   // Decodes the audio between two times (seconds) to 16 kHz mono, the input Whisper expects.
+  function makeFilePcmReader(file) {
+    var pcmP = file.arrayBuffer().then(function (buf) {
+      var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      return new Ctx(1, 1, 16000).decodeAudioData(buf);
+    }).then(function (ab) {
+      if (ab.numberOfChannels === 1) return ab.getChannelData(0);
+      var out = new Float32Array(ab.length), n = ab.numberOfChannels;
+      for (var c = 0; c < n; c++) { var d = ab.getChannelData(c); for (var i = 0; i < d.length; i++) out[i] += d[i] / n; }
+      return out;
+    }, function () { throw new Error('This browser can’t read this audio format. Convert it to MP3 with Compress audio first, then transcribe the MP3.'); });
+    return {
+      read: function (from, to) { return pcmP.then(function (pcm) { return pcm.subarray(Math.round(from * 16000), Math.round(to * 16000)); }); },
+      close: function () {}
+    };
+  }
   function makePcmReader() {
     var F = S.fast, trak = F.atrak, as = trak.samples, ats = trak.mdia.mdhd.timescale, ashift = editShift(trak, F.movieTimescale);
     var collected = [], rate = F.audioConfig.sampleRate, failure = null;
@@ -1741,7 +1784,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
 
     loadTranscriber(id, function (msg) { $('prog-hint').textContent = msg; }).then(function (transcribe) {
       if (job.cancelled) throw new Error('cancelled');
-      reader = makePcmReader();
+      reader = S.aud ? makeFilePcmReader(S.aud.file) : makePcmReader();
       started = performance.now();
       $('prog-hint').textContent = 'Transcribing. You can stop at any time and keep what is done so far.';
       return (function next() {
@@ -1809,7 +1852,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
     return withHours || h ? h + ':' + mm + ':' + ss : m + ':' + ss;
   }
   function seekTo(sec) {
-    var v = $('r-video');
+    var v = S.aud ? $('r-audio') : $('r-video');
     if (v.getAttribute('src') !== S.url) v.src = S.url;
     v.hidden = false;
     v.currentTime = sec;
@@ -1825,9 +1868,10 @@ audio { width: 100%; display: block; margin-top: 12px; }
   }
   function showTranscript(final) {
     $('r-notes').hidden = false;
-    $('r-parts').hidden = true; $('r-audio').hidden = true; $('r-warn').hidden = true;
-    $('r-video').hidden = false;
-    if ($('r-video').getAttribute('src') !== S.url) $('r-video').src = S.url;
+    $('r-parts').hidden = true; $('r-warn').hidden = true;
+    var player = S.aud ? $('r-audio') : $('r-video');
+    $('r-audio').hidden = !S.aud; $('r-video').hidden = !!S.aud;
+    if (player.getAttribute('src') !== S.url) player.src = S.url;
     $('save').hidden = true;
     $('r-sizes').hidden = true;
     $('r-pct').style.color = 'var(--good)';
@@ -2132,17 +2176,32 @@ audio { width: 100%; display: block; margin-top: 12px; }
     $('cam-eta').textContent = p > 0.02 && elapsed > 3 ? 'about ' + fmtTime(elapsed / p - elapsed) + ' left' : '';
   }
 
+  // Downloads a file into a blob: URL. ffmpeg-util's own downloader fails whenever the CDN
+  // compresses the file (Content-Length is then the compressed size), so it isn't used.
+  var FFMPEG_WASM_BYTES = 32232419;   // ffmpeg-core.wasm 0.12.10, uncompressed
+  function blobUrl(url, type, onProgress) {
+    return fetch(url).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      if (!onProgress || !resp.body || !resp.body.getReader) return resp.blob();
+      var reader = resp.body.getReader(), chunks = [], received = 0;
+      return (function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) return new Blob(chunks);
+          chunks.push(r.value); received += r.value.length;
+          onProgress(Math.min(0.99, received / FFMPEG_WASM_BYTES));
+          return pump();
+        });
+      })();
+    }).then(function (blob) { return URL.createObjectURL(new Blob([blob], { type: type })); });
+  }
   function loadFfmpeg(onStatus) {
     var here = location.href;
-    return Promise.all([import(new URL('vendor/ffmpeg/index.js', here).href), import(new URL('vendor/ffmpeg-util/index.js', here).href)]).then(function (mods) {
-      var util = mods[1];
+    return import(new URL('vendor/ffmpeg/index.js', here).href).then(function (mod) {
       return Promise.all([
-        util.toBlobURL(FFMPEG_CORE + 'ffmpeg-core.js', 'text/javascript'),
-        util.toBlobURL(FFMPEG_CORE + 'ffmpeg-core.wasm', 'application/wasm', true, function (e) {
-          if (e.total) onStatus(e.received / e.total);
-        })
+        blobUrl(FFMPEG_CORE + 'ffmpeg-core.js', 'text/javascript'),
+        blobUrl(FFMPEG_CORE + 'ffmpeg-core.wasm', 'application/wasm', onStatus)
       ]).then(function (urls) {
-        var ff = new mods[0].FFmpeg();
+        var ff = new mod.FFmpeg();
         return ff.load({ coreURL: urls[0], wasmURL: urls[1] }).then(function () { return ff; });
       });
     });
@@ -2321,12 +2380,24 @@ audio { width: 100%; display: block; margin-top: 12px; }
     var url = URL.createObjectURL(file), el = document.createElement('audio');
     el.preload = 'metadata';
     el.onloadedmetadata = function () {
-      if (isFinite(el.duration) && S.aud && S.aud.file === file) { S.aud.duration = el.duration; $('aud-dur').textContent = fmtTime(el.duration); refreshAudioEstimate(); }
+      if (isFinite(el.duration) && S.aud && S.aud.file === file) {
+        S.aud.duration = el.duration; $('aud-dur').textContent = fmtTime(el.duration); refreshAudioEstimate();
+        $('t-to').value = stamp(el.duration); refreshEstimates();
+      }
       URL.revokeObjectURL(url);
     };
     el.onerror = function () { if (S.aud && S.aud.file === file) $('aud-dur').textContent = 'Unknown'; refreshAudioEstimate(); URL.revokeObjectURL(url); };
     el.src = url;
     refreshAudioEstimate();
+    // audio files can be transcribed too: step 2 shows just that tool
+    S.file = file; S.url = URL.createObjectURL(file);
+    $('tabs').hidden = true; $('s2t').textContent = 'Or transcribe it';
+    $('tab-transcribe').disabled = false;
+    $('tabs-note').hidden = true;
+    $('t-from').value = '0:00'; $('t-to').value = '';
+    $('tune').hidden = $('run').hidden = false;
+    selectTool('transcribe');
+    refreshEstimates();
   }
   function refreshAudioEstimate() {
     var a = S.aud;

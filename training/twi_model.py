@@ -9,7 +9,7 @@ Two small models, each exported to int8 ONNX so transformers.js can run them in 
   pairs, used to add an English line under each Twi line. About 80 MB.
 
 Every dataset is optional: the ones that can't be downloaded (renamed, gated, offline) are
-skipped. Run it from the Colab notebook in this folder.
+skipped. Run it from the Kaggle or Colab notebook in this folder.
 
 Package versions are pinned in requirements-twi.txt to the set transformers.js is tested with.
 """
