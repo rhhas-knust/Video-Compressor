@@ -1,8 +1,8 @@
-<title>ClipShrink</title>
+<title>Ketewa</title>
 <meta charset="utf-8">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="theme-color" content="#0b6e66">
-<meta name="description" content="Compress videos, extract audio, split long videos for TikTok and YouTube Shorts, and transcribe speech, all on your device.">
+<meta name="description" content="Ketewa (formerly ClipShrink): compress videos, extract audio, split long videos for TikTok and YouTube Shorts, and transcribe speech, all on your device.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -57,6 +57,7 @@ main { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; 
 .brand { display: flex; align-items: center; gap: 14px; }
 .brand img { width: 56px; height: 56px; border-radius: 14px; flex: none; box-shadow: var(--shadow); }
 h1 { font: 700 clamp(28px, 6vw, 36px)/1.05 var(--font-display); margin: 0; letter-spacing: -0.02em; }
+.aka { white-space: nowrap; font-size: 13px; }
 .lede { color: var(--muted); margin: 4px 0 0; max-width: 52ch; text-wrap: pretty; }
 
 /* steps */
@@ -189,8 +190,8 @@ audio { width: 100%; display: block; margin-top: 12px; }
   <header class="brand">
     <img src="icons/icon-192.png" alt="" width="56" height="56" onerror="this.remove()">
     <div>
-    <h1>ClipShrink</h1>
-    <p class="lede">Shrink, convert, split and transcribe videos. Your files never leave your device.</p>
+    <h1>Ketewa</h1>
+    <p class="lede">Shrink, convert, split and transcribe videos. Your files never leave your device. <span class="aka">Formerly ClipShrink.</span></p>
     </div>
   </header>
 
@@ -443,7 +444,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
     </div>
   </section>
 
-  <p class="foot">Runs in your browser: videos are never uploaded. Transcription downloads its speech model once. <span class="ver">Version 14 · 15 Dec 2026 · <a href="privacy.html">Privacy</a></span></p>
+  <p class="foot">Runs in your browser: videos are never uploaded. Transcription downloads its speech model once. <span class="ver">Version 15 · 15 Dec 2026 · <a href="privacy.html">Privacy</a></span></p>
 </main>
 
 <script src="vendor/mp4box.all.min.js"></script>

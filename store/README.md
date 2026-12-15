@@ -48,33 +48,46 @@ three business days; Partner Center emails you the result.
 ## Updating later
 Changes merged to `main` reach users automatically (the app loads the site).
 Only rebuild in PWABuilder and resubmit, with a higher version number, when the
-name, icons or manifest change. (The manifest name changed to ClipShrink on
-17 Nov 2026: see "Renaming the installed app" below.)
+name, icons or manifest change.
 
-## Renaming the installed app
-The installed app's name comes from the package, not just the website, so a
-name change needs a new package:
-1. PWABuilder: enter the site URL again, **Package for stores → Windows**.
-2. Use the same Package ID, Publisher ID and Publisher display name as before,
-   the app name **ClipShrink**, and a higher version (e.g. `1.0.1`).
-3. Partner Center: open the app, **Update** the submission, replace the
-   packages under **Packages**, and submit. Nothing else needs to change.
+## Renaming the app to Ketewa (and staying findable as "ClipShrink")
+The installed app's name comes from the package, so a name change needs a new
+package as well as a listing update.
+1. **Reserve the new name, keep the old one.** Partner Center → the app →
+   **Product management → Product identity → Reserve more names** (also listed
+   as **Manage app names**): reserve **Ketewa**. Do **not** delete ClipShrink:
+   while it stays reserved to this app, no one else can publish under it.
+2. **New package.** PWABuilder: enter the site URL again, **Package for stores
+   → Windows**. Use the same Package ID, Publisher ID and Publisher display
+   name as before, app name **Ketewa**, and a higher version than the last
+   upload (e.g. `1.0.2`).
+3. **Update the submission.** Open the app, **Update**, then:
+   * **Packages**: replace both files with the new ones.
+   * **Store listings → English**: set **Product name** to *Ketewa*, paste the
+     short description and description below (they start with "formerly
+     ClipShrink"), and the search terms below, which include **ClipShrink**.
+   * Submit.
+
+People who search the Store for "ClipShrink" then find Ketewa through the
+search term and the description. Microsoft decides search ranking, so check it
+a few days after the update is live; if it doesn't show, ask Partner Center
+support, or add "ClipShrink" to the screenshots' captions too.
 
 ---
 
 ## Listing text (copy and paste)
 
-**Name ideas:** Video Compressor & Clips · Squeeze Video Studio · ClipShrink ·
-Video Compressor Offline
+**Product name:** Ketewa (also keep ClipShrink reserved)
 
 **Short description**
-Make videos smaller without visible loss, pull out the audio, cut long videos
+Ketewa (formerly ClipShrink): make videos smaller without visible loss, pull out the audio, cut long videos
 into Shorts and TikTok parts, and get a transcript with the key points. All on
 your device.
 
 **Description**
-ClipShrink makes large video files smaller while keeping them looking the
-same, and helps you reuse long videos for social media. Everything happens on
+Ketewa, formerly ClipShrink ("ketewa" means "small" in Twi), makes large video
+files smaller while keeping them looking the same, and helps you reuse long
+videos for social media. Everything happens on
 your own computer: your videos are never uploaded.
 
 - Compress video: choose High, Balanced or Smallest and see the estimated size
@@ -86,7 +99,10 @@ your own computer: your videos are never uploaded.
 - Split for Shorts & TikTok: cut a long video into parts of 30 seconds to 10
   minutes, either instantly without losing quality or as vertical 9:16 clips with
   an optional "Part 1/N" label.
-- Transcribe & notes: turn speech into a timestamped transcript and subtitles
+- Camcorder videos: convert MTS/M2TS files to MP4 that plays on any phone or
+  TV, with the picture copied exactly, then make them smaller.
+- Audio files: make MP3, WAV and other audio files smaller, or transcribe them.
+- Transcribe & notes: turn speech in a video or audio file into a timestamped transcript and subtitles
   (.srt), with the important points picked out. Click any line to jump to that
   moment.
 - Private: no account, no ads, no tracking. Works offline after the first start
@@ -102,8 +118,8 @@ Transcripts, subtitles (.srt) and key-point notes
 Runs on your device; videos are never uploaded
 
 **Search terms (up to 7)**
-video compressor, reduce video size, compress mp4, extract audio, shorts maker,
-tiktok splitter, transcribe video
+ClipShrink, video compressor, reduce video size, compress mp4, MTS to MP4,
+tiktok splitter, transcribe audio
 
 **Notes for certification**
 This app processes videos locally in the browser engine (WebCodecs); nothing is

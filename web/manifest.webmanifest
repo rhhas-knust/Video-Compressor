@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "ClipShrink",
-  "short_name": "ClipShrink",
-  "description": "Compress videos, extract their audio, split long videos into parts for TikTok and YouTube Shorts, and transcribe speech with the important points picked out. Everything runs on your device; videos are never uploaded.",
+  "name": "Ketewa",
+  "short_name": "Ketewa",
+  "description": "Ketewa (formerly ClipShrink): compress videos, extract their audio, split long videos into parts for TikTok and YouTube Shorts, and transcribe speech with the important points picked out. Everything runs on your device; videos are never uploaded.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
