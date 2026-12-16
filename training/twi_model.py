@@ -34,18 +34,29 @@ ASR_DATASETS = [
     ("ghananlpcommunity/twi-speech-text-multispeaker-16k", None),
     ("Kennethdot/Ghana_English-Twi_Code-switching_ASR", None),
 ]
+# Twi-English sentence pairs. "twi"/"en" name the columns when they can't be guessed; "test" marks
+# human-translated sets that the BLEU test sentences are drawn from; "stream" + "max_rows" take a
+# shuffled slice of a very large set without downloading all of it.
 MT_DATASETS = [
-    ("Ghana-NLP/TWI_ENGLISH_PARALLEL_TEXT", None),
+    {"name": "Ghana-NLP/TWI_ENGLISH_PARALLEL_TEXT", "twi": "text", "en": "label", "test": True},
+    # 15.7M pairs, licensed CC BY-NC 4.0 (non-commercial). Set NONCOMMERCIAL_OK = False to leave it out.
+    {"name": "ghanaopenai/pristine-twi-english-parallel-sentences", "twi": "twi", "en": "english",
+     "split": "train", "stream": True, "max_rows": 200000, "noncommercial": True},
 ]
+NONCOMMERCIAL_OK = True
 TEXT_COLUMNS = ("transcription", "text", "sentence", "transcript", "normalized_text", "Transcription", "Text", "label")
 
 
 # ---------------------------------------------------------------- text
 
+# Look-alike letters some Twi texts are typed with (Cyrillic, Greek, small-capital) -> the Twi letters.
+TWI_LOOKALIKES = str.maketrans({"ԑ": "ɛ", "Ԑ": "Ɛ", "ε": "ɛ", "ᴐ": "ɔ", "Ↄ": "Ɔ", "ↄ": "ɔ"})
+
 
 def clean_text(text):
     """Tidies a transcript for training: Unicode NFC (keeps ɛ and ɔ intact), straight quotes, single spaces."""
     text = unicodedata.normalize("NFC", str(text or ""))
+    text = text.translate(TWI_LOOKALIKES)
     text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
     return re.sub(r"\s+", " ", text).strip()
 
@@ -244,33 +255,59 @@ def train_asr(train, test, out_dir, base=BASE_ASR, max_steps=3000, batch_size=16
 # ---------------------------------------------------------------- translation data
 
 
-def load_mt_data(test_size=500, seed=0, datasets_list=MT_DATASETS, max_pairs=200000):
-    """Returns (train, test) lists of {"twi", "en"} sentence pairs."""
+def load_mt_data(test_size=500, seed=0, datasets_list=MT_DATASETS, max_pairs=250000):
+    """Returns (train, test) lists of {"twi", "en"} sentence pairs.
+
+    Test pairs come from the human-translated sets (marked "test"), so BLEU measures real Twi;
+    a pair that appears in the test set is never trained on.
+    """
     from datasets import load_dataset
 
-    pairs = []
-    for name, config in datasets_list:
+    trainable, testable = [], []
+    for spec in datasets_list:
+        spec = {"name": spec[0], "config": spec[1]} if isinstance(spec, tuple) else dict(spec)
+        name = spec["name"]
+        if spec.get("noncommercial") and not NONCOMMERCIAL_OK:
+            print(f"  skipped {name}: non-commercial licence (NONCOMMERCIAL_OK is False)")
+            continue
         try:
-            ds = load_dataset(name, config)
+            if spec.get("stream"):
+                ds = load_dataset(name, spec.get("config"), split=spec.get("split", "train"), streaming=True)
+                splits = {"train": ds.shuffle(seed=seed, buffer_size=20000).take(spec.get("max_rows", 100000))}
+            else:
+                splits = load_dataset(name, spec.get("config"))
         except Exception as e:
             print(f"  skipped {name}: {str(e).splitlines()[0][:160]}")
             continue
         n = 0
-        for split in ds.keys():
-            for row in ds[split]:
-                r, twi, eng = find_pair_columns(row)
-                if not twi:
+        target = testable if spec.get("test") else trainable
+        for split in splits:
+            for row in splits[split]:
+                if spec.get("twi") and spec.get("en"):
+                    r, twi, eng = row, spec["twi"], spec["en"]
+                else:
+                    r, twi, eng = find_pair_columns(row)
+                if not twi or twi not in r or eng not in r:
                     print(f"  skipped {name}: can't tell the Twi and English columns apart in {list(row.keys())}")
                     break
                 a, b = clean_text(r[twi]), clean_text(r[eng])
                 if a and b and len(a) < 400 and len(b) < 400:
-                    pairs.append({"twi": a, "en": b}); n += 1
+                    target.append({"twi": a, "en": b}); n += 1
         print(f"  {name}: {n} sentence pairs")
-    if not pairs:
+    if not trainable and not testable:
         raise RuntimeError("No Twi-English sentence pairs could be loaded.")
-    random.Random(seed).shuffle(pairs)
-    pairs = pairs[:max_pairs]
-    return pairs[test_size:], pairs[:test_size]
+    rng = random.Random(seed)
+    rng.shuffle(testable)
+    if not testable:                       # no human-translated set: hold out part of the rest
+        rng.shuffle(trainable)
+        testable, trainable = trainable[:test_size], trainable[test_size:]
+    test, trainable = testable[:test_size], trainable + testable[test_size:]
+    held_out = {p["twi"] for p in test}
+    train = [p for p in trainable if p["twi"] not in held_out]
+    rng.shuffle(train)
+    train = train[:max_pairs]
+    print(f"  training on {len(train)} pairs, testing on {len(test)}")
+    return train, test
 
 
 def translate(model, tokenizer, texts, batch_size=32):
