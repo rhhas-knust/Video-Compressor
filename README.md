@@ -37,13 +37,13 @@ re-encoded to AAC 128k. Outputs that aren't smaller than the original are
 discarded (override with `--keep-larger`). The original is never modified.
 
 ## Training the Twi (Akan) models (Kaggle or Colab)
-Use `training/train_twi_model_kaggle.ipynb` on Kaggle (recommended: a committed
+Use `training/ketewa_twi_kaggle.ipynb` on Kaggle (recommended: a committed
 run keeps going for up to 12 hours with the browser closed; setup steps are at
-the top of the notebook) or `training/train_twi_model.ipynb` on Colab. Both
+the top of the notebook) or `training/ketewa_twi_colab.ipynb` on Colab. Both
 fine-tune Whisper base on public Twi/Akan
 speech and Helsinki-NLP's many-to-English translator on Twi–English sentence
 pairs, reports word error rate and BLEU before and after, exports both to int8
-ONNX for transformers.js (`training/twi_model.py`, packages pinned in
+ONNX for transformers.js (`training/ketewa_twi.py`, packages pinned in
 `training/requirements-twi.txt`), and pushes them to a `twi-models` branch.
 Once merged, Transcribe & notes offers **Twi (Akan)** with an optional English
 line under each Twi line; the important points are then picked from the English.

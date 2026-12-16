@@ -5,7 +5,7 @@ Models trained for this app, loaded from the site itself:
 - `notes-model/`: the "important points" model used by Transcribe & notes.
   Optional: without it the page picks notes with its built-in rules.
 - `twi-asr/` and `twi-en/`: Twi (Akan) speech recognition and Twi→English
-  translation. Trained with `training/train_twi_model.ipynb`, which pushes
+  translation. Trained with `training/ketewa_twi_colab.ipynb`, which pushes
   them to a `twi-models` branch (their files are too big for GitHub's
   browser upload). Without them, Twi shows as not installed.
 
