@@ -33,3 +33,36 @@ def test_find_pair_columns():
 def test_language_slot_is_what_the_page_asks_for():
     page = (Path(__file__).resolve().parent.parent / "web" / "index.html").read_text(encoding="utf-8")
     assert f"opts.language = '{tm.LANGUAGE_TOKEN}'" in page
+
+
+def test_clean_text_fixes_lookalike_letters():
+    # Cyrillic ԑ and small-capital ᴐ, as typed in some GhanaNLP sentences
+    assert tm.clean_text("Sԑ wopԑ sԑ wobᴐ") == "Sɛ wopɛ sɛ wobɔ"
+
+
+def test_load_mt_data_uses_named_columns_and_holds_out_human_test_pairs(monkeypatch):
+    import types
+    human = [{"id": i, "text": f"Twi {i}", "label": f"English {i}", "Comments": None} for i in range(30)]
+    big = [{"twi": f"Twi {i}", "english": f"English {i}"} for i in range(20, 80)]   # overlaps the human set
+
+    class Stream(list):
+        def shuffle(self, **_):
+            return self
+
+        def take(self, n):
+            return Stream(self[:n])
+
+    def load_dataset(name, config=None, split=None, streaming=False):
+        return {"train": human} if name == "human" else Stream(big)
+
+    monkeypatch.setitem(sys.modules, "datasets", types.SimpleNamespace(load_dataset=load_dataset))
+    specs = [{"name": "human", "twi": "text", "en": "label", "test": True},
+             {"name": "big", "twi": "twi", "en": "english", "stream": True, "max_rows": 50, "noncommercial": True}]
+    train, test = tm.load_mt_data(test_size=10, datasets_list=specs)
+    assert len(test) == 10 and all(p["twi"] in {h["text"] for h in human} for p in test)
+    assert not {p["twi"] for p in test} & {p["twi"] for p in train}
+    assert len(train) == 20 + 50 - sum(1 for p in test if int(p["twi"].split()[1]) >= 20)
+
+    monkeypatch.setattr(tm, "NONCOMMERCIAL_OK", False)
+    train, test = tm.load_mt_data(test_size=10, datasets_list=specs)
+    assert len(train) == 20 and len(test) == 10
