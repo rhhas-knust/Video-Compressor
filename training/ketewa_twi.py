@@ -20,6 +20,7 @@ import shutil
 import unicodedata
 from pathlib import Path
 
+CODE_VERSION = "2026-12-16 (Twi-English columns fixed)"
 BASE_ASR = "openai/whisper-base"
 BASE_MT = "Helsinki-NLP/opus-mt-mul-en"
 LANGUAGE_TOKEN = "yoruba"   # web/index.html passes the same language to Whisper

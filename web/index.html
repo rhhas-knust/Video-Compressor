@@ -1546,7 +1546,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
     return { from: Math.min(from, dur), to: Math.min(to, dur) };
   }
   function modelId() {
-    if ($('t-lang').value === 'twi') return 'twi-asr';   // trained on Twi (training/twi_model.py), in web/models/
+    if ($('t-lang').value === 'twi') return 'twi-asr';   // trained on Twi (training/ketewa_twi.py), in web/models/
     // English-only models are noticeably more accurate for English speech.
     return MODELS[$('t-model').value] + ($('t-lang').value === 'en' ? '.en' : '');
   }

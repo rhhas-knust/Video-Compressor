@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "training"))
-import twi_model as tm
+import ketewa_twi as tm
 
 
 def test_clean_text_keeps_twi_letters_and_tidies_quotes():
