@@ -444,7 +444,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
     </div>
   </section>
 
-  <p class="foot">Runs in your browser: videos are never uploaded. Transcription downloads its speech model once. <span class="ver">Version 15 · 15 Dec 2026 · <a href="privacy.html">Privacy</a></span></p>
+  <p class="foot">Runs in your browser: videos are never uploaded. Transcription downloads its speech model once. <span class="ver">Version 16 · 17 Dec 2026 · <a href="privacy.html">Privacy</a></span></p>
 </main>
 
 <script src="vendor/mp4box.all.min.js"></script>
@@ -805,7 +805,7 @@ audio { width: 100%; display: block; margin-top: 12px; }
     else if (!tr) { $('t-est').textContent = 'Enter times like 1:30 or 1:05:00.'; $('t-hint').textContent = ''; }
     else {
       $('t-est').textContent = fmtTime(tr.to - tr.from) + ' of audio (' + stamp(tr.from) + '–' + stamp(tr.to) + ')';
-      $('t-hint').textContent = 'First use downloads the speech model once (' + (twi ? 'about ' + (LOCAL_MODELS['twi-en'] && $('t-translate').checked ? '160' : '80') : $('t-model').value === 'base' ? 'about 80' : 'about 40') +
+      $('t-hint').textContent = 'First use downloads the speech model once (' + (twi ? 'about ' + (LOCAL_MODELS['twi-en'] && $('t-translate').checked ? '190' : '80') : $('t-model').value === 'base' ? 'about 80' : 'about 40') +
         ' MB). Older devices can take as long as the audio. You can stop anytime and keep what’s done.';
     }
   }
@@ -1543,6 +1543,8 @@ audio { width: 100%; display: block; margin-top: 12px; }
   function transcribeRange() {
     var dur = S.aud ? S.aud.duration : S.fast.dur, from = parseTime($('t-from').value), to = $('t-to').value.trim() ? parseTime($('t-to').value) : dur;
     if (isNaN(from) || isNaN(to) || from < 0 || to <= from) return null;
+    // The box shows whole seconds (a 0:18.7 file reads 0:18), so a time in the last second means the end.
+    if (to >= Math.floor(dur) && to < dur) to = dur;
     return { from: Math.min(from, dur), to: Math.min(to, dur) };
   }
   function modelId() {
@@ -1774,6 +1776,46 @@ audio { width: 100%; display: block; margin-top: 12px; }
     return best;
   }
 
+  // The Twi model learned from single short phrases, so a long window makes it skip speech. This cuts a
+  // window at its pauses into pieces of up to 12 s (start/end sample pairs), leaving out pieces that are
+  // only background noise, where Whisper would invent words.
+  function speechPieces(pcm) {
+    var F = 800, n = Math.floor(pcm.length / F), maxLen = 12 * 16000, minLen = 16000, need = 5, i;
+    if (n < 2) return [[0, pcm.length]];
+    var r = new Float32Array(n);
+    for (i = 0; i < n; i++) r[i] = rms(pcm, i * F, (i + 1) * F);
+    var sorted = Array.prototype.slice.call(r).sort(function (a, b) { return a - b; });
+    var p90 = sorted[Math.floor(0.9 * (n - 1))], thr = Math.max(0.004, 0.12 * p90);
+    var cuts = [0], run = 0;
+    for (i = 0; i < n; i++) {
+      if (r[i] < thr) { run++; continue; }
+      if (run >= need && i - run > 0) cuts.push((i - (run >> 1)) * F);
+      run = 0;
+    }
+    cuts.push(pcm.length);
+    var merged = [];
+    for (i = 0; i + 1 < cuts.length; i++) {
+      var a = cuts[i], b = cuts[i + 1], last = merged[merged.length - 1];
+      if (last && (b - a < minLen || last[1] - last[0] < minLen) && b - last[0] <= maxLen) last[1] = b;
+      else merged.push([a, b]);
+    }
+    var pieces = [];
+    merged.forEach(function (p) {
+      var a = p[0], b = p[1];
+      while (b - a > maxLen) {                       // no pause long enough: cut at the quietest moment
+        var lo = Math.floor((a + maxLen / 2) / F), hi = Math.floor((a + maxLen) / F), k = lo;
+        for (var j = lo; j < hi; j++) if (r[j] < r[k]) k = j;
+        pieces.push([a, k * F]); a = k * F;
+      }
+      pieces.push([a, b]);
+    });
+    return pieces.filter(function (p) {               // at least a quarter-second of clear sound
+      var loud = 0;
+      for (var j = Math.floor(p[0] / F); j < Math.min(n, Math.ceil(p[1] / F)); j++) if (r[j] > 3 * thr && r[j] > 0.01) loud++;
+      return loud * F >= 0.25 * 16000;
+    });
+  }
+
   function runTranscribe() {
     var F = S.fast, range = transcribeRange(), id = modelId(), lang = $('t-lang').value;
     var WINDOW = 30, segments = [], t = range.from, reader = null, started = 0;
@@ -1799,8 +1841,20 @@ audio { width: 100%; display: block; margin-top: 12px; }
           // Whisper invents words in silence, so quiet stretches are skipped.
           if (rms(chunk, 0, chunk.length) < 0.003) return;
           var opts = { return_timestamps: true, chunk_length_s: 30 };
-          if (lang === 'twi') { opts.language = 'yoruba'; opts.task = 'transcribe'; opts.return_timestamps = false; }   // the Twi model's language slot
-          else if (lang && lang !== 'en') { opts.language = lang; opts.task = 'transcribe'; }
+          if (lang === 'twi') {
+            opts = { language: 'yoruba', task: 'transcribe', return_timestamps: false };   // the Twi model's language slot
+            // One phrase at a time, each with its own time (see speechPieces).
+            return speechPieces(chunk).reduce(function (p, piece) {
+              return p.then(function () {
+                if (job.cancelled) return;
+                return Promise.resolve(transcribe(chunk.subarray(piece[0], piece[1]), opts)).then(function (out) {
+                  var text = ((out && out.text) || '').trim();
+                  if (text) segments.push({ start: winStart + piece[0] / 16000, end: winStart + piece[1] / 16000, text: text });
+                });
+              });
+            }, Promise.resolve());
+          }
+          if (lang && lang !== 'en') { opts.language = lang; opts.task = 'transcribe'; }
           return Promise.resolve(transcribe(chunk, opts)).then(function (out) {
             var chunks = (out && out.chunks && out.chunks.length) ? out.chunks : splitTimed((out && out.text) || '', winLen);
             chunks.forEach(function (c) {
@@ -1907,7 +1961,9 @@ audio { width: 100%; display: block; margin-top: 12px; }
       x.en = '';
     });
     return loadTranslator().then(function (tr) {
-      var B = 8;
+      // One line at a time: in a batch the int8 translator's output shifts with the other lines' padding,
+      // so the same Twi line could get a different English line depending on its neighbours.
+      var B = 1;
       return (function next(i) {
         if (i >= pieces.length) return;
         var batch = pieces.slice(i, i + B);
