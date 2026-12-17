@@ -32,7 +32,7 @@ def test_find_pair_columns():
 
 def test_language_slot_is_what_the_page_asks_for():
     page = (Path(__file__).resolve().parent.parent / "web" / "index.html").read_text(encoding="utf-8")
-    assert f"opts.language = '{tm.LANGUAGE_TOKEN}'" in page
+    assert f"opts = {{ language: '{tm.LANGUAGE_TOKEN}', task: 'transcribe'" in page
 
 
 def test_clean_text_fixes_lookalike_letters():
