@@ -20,7 +20,7 @@ import shutil
 import unicodedata
 from pathlib import Path
 
-CODE_VERSION = "2026-12-16 (Twi-English columns fixed)"
+CODE_VERSION = "2026-12-17 (export works with Kaggle's diffusers)"
 BASE_ASR = "openai/whisper-base"
 BASE_MT = "Helsinki-NLP/opus-mt-mul-en"
 LANGUAGE_TOKEN = "yoruba"   # web/index.html passes the same language to Whisper
@@ -394,11 +394,20 @@ def _quantize(src, dst):
                      extra_options={"EnableSubgraph": True, "MatMulConstBOnly": True})
 
 
+def _without_diffusers():
+    """Stops optimum from importing diffusers, which these models never use. Kaggle preinstalls a
+    diffusers that needs a newer huggingface_hub than the one pinned here, and optimum imports it
+    whenever it is installed, which breaks the export with an ImportError."""
+    import optimum.utils.import_utils as optimum_imports
+    optimum_imports._diffusers_available = False
+
+
 def _export(model_dir, out_dir, task, files):
     import functools
     import inspect
 
     import torch
+    _without_diffusers()
     from optimum.exporters.onnx import main_export
 
     out = Path(out_dir)
@@ -431,14 +440,17 @@ def export_asr(model_dir, out_dir, check_audio=None):
     writes the same text as PyTorch."""
     out, tmp = _export(model_dir, out_dir, "automatic-speech-recognition-with-past", ["encoder_model", "decoder_model_merged"])
     if check_audio:
+        _without_diffusers()
         from optimum.onnxruntime import ORTModelForSpeechSeq2Seq
-        from transformers import WhisperForConditionalGeneration, WhisperProcessor
+        from transformers import GenerationConfig, WhisperForConditionalGeneration, WhisperProcessor
 
         processor = WhisperProcessor.from_pretrained(model_dir)
         ref = transcribe(WhisperForConditionalGeneration.from_pretrained(model_dir), processor, check_audio)
         for label, folder, sub, suffix in (("float32", tmp, "", ""), ("int8", out, "onnx", "_quantized")):
             ort = ORTModelForSpeechSeq2Seq.from_pretrained(folder, subfolder=sub, encoder_file_name=f"encoder_model{suffix}.onnx",
                                                            decoder_file_name=f"decoder_model_merged{suffix}.onnx", use_merged=True)
+            # The int8 files sit in a subfolder, away from generation_config.json (Whisper's language table).
+            ort.generation_config = GenerationConfig.from_pretrained(model_dir)
             got = transcribe(ort, processor, check_audio)
             same = sum(a == b for a, b in zip(ref, got))
             print(f"  {label} ONNX writes the same text as PyTorch on {same} of {len(ref)} test clips")
@@ -486,8 +498,9 @@ def export_mt(model_dir, out_dir, check_texts=None):
     (out / "tokenizer.json").write_text(json.dumps(marian_tokenizer_json(model_dir, tok), ensure_ascii=False), encoding="utf-8")
     if check_texts:
         import torch
+        _without_diffusers()
         from optimum.onnxruntime import ORTModelForSeq2SeqLM
-        from transformers import MarianMTModel
+        from transformers import GenerationConfig, MarianMTModel
 
         pt = MarianMTModel.from_pretrained(model_dir).eval()
         ref = translate(pt, tok, check_texts)
@@ -498,6 +511,7 @@ def export_mt(model_dir, out_dir, check_texts=None):
         for label, folder, sub, suffix in (("float32", tmp, "", ""), ("int8", out, "onnx", "_quantized")):
             ort = ORTModelForSeq2SeqLM.from_pretrained(folder, subfolder=sub, encoder_file_name=f"encoder_model{suffix}.onnx",
                                                        decoder_file_name=f"decoder_model_merged{suffix}.onnx", use_merged=True)
+            ort.generation_config = GenerationConfig.from_pretrained(model_dir)   # see export_asr
             with torch.no_grad():
                 diff = float((ort(**enc, decoder_input_ids=start).logits - ref_logits).abs().max())
             same = sum(a == b for a, b in zip(ref, translate(ort, tok, check_texts)))
