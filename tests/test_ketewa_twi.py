@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "training"))
 import ketewa_twi as tm
 
@@ -66,3 +68,51 @@ def test_load_mt_data_uses_named_columns_and_holds_out_human_test_pairs(monkeypa
     monkeypatch.setattr(tm, "NONCOMMERCIAL_OK", False)
     train, test = tm.load_mt_data(test_size=10, datasets_list=specs)
     assert len(train) == 20 and len(test) == 10
+
+
+def _write_csv(path, text):
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_load_approved_pairs_cleans_and_drops_bad_rows(tmp_path):
+    p = _write_csv(tmp_path / "approved.csv",
+                   "\ufeffTwi,English\n"
+                   "Me ho yԑ ,I am fine.\n"
+                   "Me ho yɛ,I am fine.\n"          # same pair once cleaned
+                   ",Missing Twi\n"
+                   "Ɛte sɛn?,\n"
+                   + "a" * 400 + ",too long\n"
+                   "Bra ha,Come here.\n")
+    assert tm.load_approved_pairs(p) == [{"twi": "Me ho yɛ", "en": "I am fine."}, {"twi": "Bra ha", "en": "Come here."}]
+    with pytest.raises(ValueError):
+        tm.load_approved_pairs(_write_csv(tmp_path / "bad.csv", "source,target\na,b\n"))
+
+
+def test_find_approved_csv(tmp_path):
+    assert tm.find_approved_csv(tmp_path / "missing") is None
+    (tmp_path / "a").mkdir()
+    _write_csv(tmp_path / "a" / "other.csv", "x,y\n1,2\n")
+    assert tm.find_approved_csv(tmp_path) is None
+    (tmp_path / "b").mkdir()
+    good = _write_csv(tmp_path / "b" / "pairs.csv", "twi,english\nBra ha,Come here.\n")
+    assert tm.find_approved_csv(tmp_path) == good
+
+
+def test_load_mt_data_keeps_approved_pairs_out_of_the_test_set_and_through_trimming(monkeypatch):
+    import types
+    human = [{"text": f"Twi {i}", "label": f"English {i}"} for i in range(30)]
+    monkeypatch.setitem(sys.modules, "datasets", types.SimpleNamespace(load_dataset=lambda *a, **k: {"train": human}))
+    specs = [{"name": "human", "twi": "text", "en": "label", "test": True}]
+    base_train, test = tm.load_mt_data(test_size=10, datasets_list=specs)
+    t = test[0]
+    approved = [{"twi": "Kasa 1", "en": "Kasa one"}, {"twi": "Kasa 2", "en": "Kasa two"},
+                {"twi": t["twi"].upper(), "en": "different"},     # Twi side is a test sentence
+                {"twi": "Kasa 3", "en": t["en"]}]                  # English side is a test sentence
+    train, test2 = tm.load_mt_data(test_size=10, datasets_list=specs, max_pairs=12, approved=approved, approved_repeat=3)
+    assert test2 == test                                           # the test set doesn't change
+    kasa = [p for p in train if p["twi"].startswith("Kasa")]
+    assert len(kasa) == 6 and {p["twi"] for p in kasa} == {"Kasa 1", "Kasa 2"}
+    assert len(train) == 12                                        # trimmed, but every approved copy kept
+    assert not {p["twi"] for p in test} & {p["twi"] for p in train}
+    assert tm.load_mt_data(test_size=10, datasets_list=specs)[0] == base_train   # no file: unchanged

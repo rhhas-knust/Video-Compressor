@@ -1,2 +1,4 @@
 __pycache__/
 .pytest_cache/
+# Data files (e.g. approved translation corrections from Kasa) stay out of this public repository.
+*.csv
