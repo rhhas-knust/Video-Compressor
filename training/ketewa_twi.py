@@ -20,7 +20,7 @@ import shutil
 import unicodedata
 from pathlib import Path
 
-CODE_VERSION = "2026-12-17 (export works with Kaggle's diffusers)"
+CODE_VERSION = "2026-12-26 (approved corrections, compared with the published translator)"
 BASE_ASR = "openai/whisper-base"
 BASE_MT = "Helsinki-NLP/opus-mt-mul-en"
 LANGUAGE_TOKEN = "yoruba"   # web/index.html passes the same language to Whisper
@@ -256,11 +256,55 @@ def train_asr(train, test, out_dir, base=BASE_ASR, max_steps=3000, batch_size=16
 # ---------------------------------------------------------------- translation data
 
 
-def load_mt_data(test_size=500, seed=0, datasets_list=MT_DATASETS, max_pairs=250000):
+def find_approved_csv(root="/kaggle/input"):
+    """Finds the approved-corrections file among the notebook's inputs: the first CSV whose header
+    has "twi" and "english" columns. Returns None when there isn't one."""
+    import csv
+
+    for path in sorted(Path(root).rglob("*.csv")) if Path(root).is_dir() else []:
+        try:
+            with open(path, newline="", encoding="utf-8-sig") as f:
+                header = {h.strip().lower() for h in next(csv.reader(f), [])}
+        except (OSError, UnicodeDecodeError):
+            continue
+        if {"twi", "english"} <= header:
+            return path
+    return None
+
+
+def load_approved_pairs(path):
+    """Reads hand-approved Twi-English corrections (a CSV with "twi" and "english" columns, as
+    exported from Kasa). Cleans them like the other data and drops blanks, overlong lines and
+    duplicates. Only counts are printed: the sentences were written by users and stay private."""
+    import csv
+
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        cols = {h.strip().lower(): h for h in (reader.fieldnames or [])}
+        if "twi" not in cols or "english" not in cols:
+            raise ValueError(f"{Path(path).name} needs 'twi' and 'english' columns; it has {sorted(cols)}")
+        pairs, seen, rows = [], set(), 0
+        for row in reader:
+            rows += 1
+            a, b = clean_text(row.get(cols["twi"])), clean_text(row.get(cols["english"]))
+            if not a or not b or len(a) >= 400 or len(b) >= 400 or (a, b) in seen:
+                continue
+            seen.add((a, b))
+            pairs.append({"twi": a, "en": b})
+    print(f"  approved corrections: {len(pairs)} usable pairs from {rows} rows")
+    return pairs
+
+
+def load_mt_data(test_size=500, seed=0, datasets_list=MT_DATASETS, max_pairs=250000, approved=None, approved_repeat=3):
     """Returns (train, test) lists of {"twi", "en"} sentence pairs.
 
     Test pairs come from the human-translated sets (marked "test"), so BLEU measures real Twi;
     a pair that appears in the test set is never trained on.
+
+    `approved` (from load_approved_pairs) adds hand-approved corrections. They never touch the test
+    set: a correction whose Twi or English matches a test sentence is left out. They are always kept
+    when the data is trimmed to `max_pairs`, and repeated `approved_repeat` times so a few hundred
+    of them count a little more without crowding out the rest.
     """
     from datasets import load_dataset
 
@@ -306,8 +350,17 @@ def load_mt_data(test_size=500, seed=0, datasets_list=MT_DATASETS, max_pairs=250
     held_out = {p["twi"] for p in test}
     train = [p for p in trainable if p["twi"] not in held_out]
     rng.shuffle(train)
-    train = train[:max_pairs]
-    print(f"  training on {len(train)} pairs, testing on {len(test)}")
+    extra = []
+    if approved:
+        test_twi, test_en = {p["twi"].casefold() for p in test}, {p["en"].casefold() for p in test}
+        extra = [p for p in approved if p["twi"].casefold() not in test_twi and p["en"].casefold() not in test_en]
+        if len(extra) < len(approved):
+            print(f"  left out {len(approved) - len(extra)} approved corrections that match a test sentence")
+        extra = extra * max(1, approved_repeat)
+    train = train[:max(0, max_pairs - len(extra))] + extra
+    rng.shuffle(train)
+    print(f"  training on {len(train)} pairs" + (f" ({len(extra)} from approved corrections)" if extra else "")
+          + f", testing on {len(test)}")
     return train, test
 
 
@@ -521,6 +574,34 @@ def export_mt(model_dir, out_dir, check_texts=None):
     shutil.rmtree(tmp)
     _report(out)
     return out
+
+
+def int8_bleu(model_dir, test):
+    """BLEU of an exported translator's int8 files (what the app runs) on `test`, one sentence at a
+    time as the app translates."""
+    _without_diffusers()
+    from optimum.onnxruntime import ORTModelForSeq2SeqLM
+    from transformers import GenerationConfig, MarianTokenizer
+
+    tok = MarianTokenizer.from_pretrained(model_dir)
+    ort = ORTModelForSeq2SeqLM.from_pretrained(model_dir, subfolder="onnx", encoder_file_name="encoder_model_quantized.onnx",
+                                               decoder_file_name="decoder_model_merged_quantized.onnx", use_merged=True)
+    ort.generation_config = GenerationConfig.from_pretrained(model_dir)
+    return bleu([p["en"] for p in test], translate(ort, tok, [p["twi"] for p in test], batch_size=1))
+
+
+def compare_with_published(published_dir, new_dir, test):
+    """Scores the published translator and the new one on the same test sentences. The new one
+    should only be published if `better` is True."""
+    new = int8_bleu(new_dir, test)
+    if not (Path(published_dir) / "onnx" / "decoder_model_merged_quantized.onnx").exists():
+        print(f"  no published translator found; new one: BLEU {new:.1f}")
+        return {"published": None, "new": new, "better": True}
+    old = int8_bleu(published_dir, test)
+    better = new > old
+    print(f"  int8 BLEU on the same {len(test)} test sentences: published {old:.1f}, new {new:.1f} -> "
+          + ("the new translator is better" if better else "the new translator is NOT better; keep the published one"))
+    return {"published": old, "new": new, "better": better}
 
 
 def _report(out):
